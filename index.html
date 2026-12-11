@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Jan OS">
+<meta name="theme-color" content="#0e1116">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<title>Jan OS</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:#0e1116;color:#f2f5f8;font:16px/1.45 -apple-system,BlinkMacSystemFont,"Inter",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+body{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:calc(24px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));background:radial-gradient(60% 40% at 20% 10%,rgba(124,196,255,.22),transparent 70%),radial-gradient(50% 40% at 90% 90%,rgba(179,156,255,.18),transparent 70%),#0e1116}
+.card{width:min(420px,100%);padding:24px;border-radius:28px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 10px 40px rgba(0,0,0,.3);-webkit-backdrop-filter:blur(24px) saturate(160%);backdrop-filter:blur(24px) saturate(160%)}
+.logo{width:56px;height:56px;border-radius:16px;display:block;margin-bottom:14px}
+h1{font-size:24px;line-height:30px;margin:0 0 6px;font-weight:650}
+p{margin:0 0 14px;color:#9aa6b2;font-size:15px}
+textarea{width:100%;min-height:96px;padding:12px 14px;border-radius:16px;border:1px solid rgba(255,255,255,.16);background:rgba(0,0,0,.25);color:#f2f5f8;font:16px/1.4 ui-monospace,Menlo,monospace;resize:vertical;outline:none}
+textarea:focus{border-color:#7cc4ff}
+button{margin-top:12px;width:100%;height:50px;border:0;border-radius:25px;background:#7cc4ff;color:#0e1116;font:600 17px/1 -apple-system,system-ui,sans-serif;cursor:pointer}
+button[disabled]{opacity:.5}
+.err{color:#ff8a80;min-height:22px;margin:10px 0 0;font-size:14px}
+.load{display:flex;flex-direction:column;align-items:center;gap:14px;color:#9aa6b2;font-size:14px}
+.spin{width:28px;height:28px;border-radius:50%;border:3px solid rgba(255,255,255,.15);border-top-color:#7cc4ff;animation:r .8s linear infinite}
+@keyframes r{to{transform:rotate(360deg)}}
+.link{background:none;color:#9aa6b2;height:auto;margin-top:16px;font-size:14px;text-decoration:underline}
+</style>
+</head>
+<body>
+<div id="s" class="load"><div class="spin"></div><span>Jan OS startet</span></div>
+<script>
+(function () {
+  'use strict';
+  var CFG_K = 'jos_cfg', ITER = 100000;
+  var box = document.getElementById('s');
+  if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js').catch(function () {}); }
+
+  function cfg() { try { return JSON.parse(localStorage.getItem(CFG_K) || 'null'); } catch (e) { return null; } }
+
+  function parseKey(t) {
+    t = String(t || '').replace(/\s+/g, '');
+    if (t.indexOf('JOS1.') !== 0) throw new Error('Der Schlüssel beginnt mit JOS1.');
+    var b = t.slice(5).replace(/-/g, '+').replace(/_/g, '/');
+    while (b.length % 4) b += '=';
+    var o = JSON.parse(decodeURIComponent(escape(atob(b))));
+    if (!o || typeof o.k !== 'string' || o.k.length < 20) throw new Error('Schlüssel unvollständig');
+    if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(o.u || '') && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(o.u || '')) throw new Error('Adresse der Brücke fehlt');
+    return { u: o.u, k: o.k };
+  }
+
+  function setup(msg) {
+    box.className = 'card';
+    box.innerHTML = '<img class="logo" src="icon-180.png" alt=""><h1>Jan OS</h1><p>Einmal den Schlüssel einfügen. Er bleibt nur auf diesem iPhone.</p>' +
+      '<textarea id="k" placeholder="JOS1." autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>' +
+      '<button id="b" type="button">Verbinden</button><p class="err" id="e"></p>';
+    var e = document.getElementById('e'), ta = document.getElementById('k'), b = document.getElementById('b');
+    if (msg) e.textContent = msg;
+    b.addEventListener('click', function () {
+      var c;
+      try { c = parseKey(ta.value); } catch (er) { e.textContent = er.message || 'Schlüssel passt nicht'; return; }
+      b.disabled = true; b.textContent = 'Prüft';
+      start(c).catch(function (er) { b.disabled = false; b.textContent = 'Verbinden'; e.textContent = er.message; });
+    });
+  }
+
+  function bytes(s) { return new TextEncoder().encode(s); }
+
+  async function open(buf, k) {
+    var b = new Uint8Array(buf);
+    if (b.length < 32 || String.fromCharCode.apply(null, b.slice(0, 8)) !== 'Salted__') throw new Error('App Datei beschädigt');
+    var base = await crypto.subtle.importKey('raw', bytes(k), 'PBKDF2', false, ['deriveBits']);
+    var bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: b.slice(8, 16), iterations: ITER, hash: 'SHA-256' }, base, 384));
+    var key = await crypto.subtle.importKey('raw', bits.slice(0, 32), 'AES-CBC', false, ['decrypt']);
+    var pt;
+    try { pt = await crypto.subtle.decrypt({ name: 'AES-CBC', iv: bits.slice(32, 48) }, key, b.slice(16)); }
+    catch (e) { throw new Error('Schlüssel passt nicht zu dieser App'); }
+    var html = await new Response(new Blob([pt]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+    if (html.indexOf('<!DOCTYPE html>') !== 0) throw new Error('Schlüssel passt nicht zu dieser App');
+    return html;
+  }
+
+  async function load() {
+    try {
+      var r = await fetch('app.enc', { cache: 'no-cache' });
+      if (r.ok) return await r.arrayBuffer();
+    } catch (e) {}
+    if (window.caches) {
+      var m = await caches.match('app.enc', { ignoreSearch: true });
+      if (m) return await m.arrayBuffer();
+    }
+    throw new Error('Offline und noch nichts gespeichert');
+  }
+
+  async function start(c) {
+    var html = await open(await load(), c.k);
+    localStorage.setItem(CFG_K, JSON.stringify(c));
+    document.open();
+    document.write(html);
+    document.close();
+  }
+
+  var c = cfg();
+  if (!c) { setup(); return; }
+  start(c).catch(function (e) {
+    if (/Schlüssel/.test(e.message)) { localStorage.removeItem(CFG_K); setup(e.message); return; }
+    box.className = 'card';
+    box.innerHTML = '<h1>Jan OS</h1><p>' + e.message + '</p><button id="b" type="button">Nochmal</button>';
+    document.getElementById('b').onclick = function () { location.reload(); };
+  });
+})();
+</script>
+</body>
+</html>
