@@ -1,6 +1,6 @@
 /* Jan OS Handy: Offline Speicher. Erst Netz (3 s), sonst oder bei Fehlern die gespeicherte Fassung. */
-var V = 'jos-v2';
-var KERN = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png', './app.enc'];
+var V = 'jos-v3';
+var KERN = ['./', './index.html', './manifest.webmanifest', './jos-180.png', './jos-192.png', './jos-512.png', './app.enc'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(V).then(function (c) { return c.addAll(KERN); }).catch(function () {}).then(function () { return self.skipWaiting(); }));
 });
