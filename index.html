@@ -16,8 +16,8 @@
 <title>Jan OS</title>
 <style>
 *{box-sizing:border-box}
-html,body{margin:0;min-height:100%;background:#0e1116;color:#f2f5f8;font:16px/1.45 -apple-system,BlinkMacSystemFont,"Inter",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
-body{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:calc(24px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));background:radial-gradient(60% 40% at 20% 10%,rgba(124,196,255,.22),transparent 70%),radial-gradient(50% 40% at 90% 90%,rgba(179,156,255,.18),transparent 70%),#0e1116}
+html,body{margin:0;min-height:100%;overscroll-behavior-y:none;-webkit-text-size-adjust:100%;background:#0e1116;color:#f2f5f8;font:16px/1.45 -apple-system,BlinkMacSystemFont,"Inter",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+body{display:flex;align-items:center;justify-content:center;min-height:100vh;min-height:100dvh;padding:calc(24px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));background:radial-gradient(60% 40% at 20% 10%,rgba(124,196,255,.22),transparent 70%),radial-gradient(50% 40% at 90% 90%,rgba(179,156,255,.18),transparent 70%),#0e1116}
 .card{width:min(420px,100%);padding:24px;border-radius:28px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 10px 40px rgba(0,0,0,.3);-webkit-backdrop-filter:blur(24px) saturate(160%);backdrop-filter:blur(24px) saturate(160%)}
 .logo{width:56px;height:56px;border-radius:16px;display:block;margin-bottom:14px}
 h1{font-size:24px;line-height:30px;margin:0 0 6px;font-weight:650}
@@ -86,24 +86,60 @@ button[disabled]{opacity:.5}
     return html;
   }
 
-  async function load() {
+  /* Schneller Start: zuerst die gespeicherte Fassung (kein Warten aufs Netz), die neue kommt im Hintergrund.
+     Der Speicher heißt wie im Service Worker (sw.js), damit der ihn beim Aufräumen behält. */
+  var SPEICHER = 'jos-v4';
+
+  async function ausSpeicher() {
+    if (!window.caches) return null;
     try {
-      var r = await fetch('app.enc', { cache: 'no-cache' });
-      if (r.ok) return await r.arrayBuffer();
-    } catch (e) {}
-    if (window.caches) {
       var m = await caches.match('app.enc', { ignoreSearch: true });
-      if (m) return await m.arrayBuffer();
-    }
-    throw new Error('Offline und noch nichts gespeichert');
+      return m ? await m.arrayBuffer() : null;
+    } catch (e) { return null; }
   }
 
-  async function start(c) {
-    var html = await open(await load(), c.k);
+  async function ausNetz() {
+    var r = await fetch('app.enc', { cache: 'no-cache' });
+    if (!r.ok) throw new Error('Netz ' + r.status);
+    var k = r.clone(), buf = await r.arrayBuffer();
+    if (window.caches) { try { var c = await caches.open(SPEICHER); await c.put('app.enc', k); } catch (e) {} }
+    return buf;
+  }
+
+  function gleich(a, b) {
+    if (!a || !b || a.byteLength !== b.byteLength) return false;
+    var x = new Uint8Array(a), y = new Uint8Array(b);
+    for (var i = 0; i < x.length; i++) if (x[i] !== y[i]) return false;
+    return true;
+  }
+
+  function zeigen(html, c) {
     localStorage.setItem(CFG_K, JSON.stringify(c));
     document.open();
     document.write(html);
     document.close();
+  }
+
+  /* Im Hintergrund nach einer neuen Fassung sehen. Die App entscheidet, ob sie neu lädt (Ereignis jos-app-neu). */
+  function nachsehen(alt, c) {
+    ausNetz().then(function (neu) {
+      if (gleich(alt, neu)) return;
+      return open(neu, c.k).then(function () {
+        window.JOS_APP_NEU = true;
+        try { window.dispatchEvent(new CustomEvent('jos-app-neu')); } catch (e) {}
+        /* Fassungen vor v1.9 kennen das Ereignis nicht: einmal selbst neu laden, damit die neue Fassung sofort da ist */
+        if (!window.JOS_HANDY_V) { try { if (sessionStorage.getItem('jos-neu') !== '1') { sessionStorage.setItem('jos-neu', '1'); location.reload(); } } catch (e) {} }
+      });
+    }).catch(function () {});
+  }
+
+  async function start(c) {
+    var alt = await ausSpeicher(), html = null;
+    if (alt) { try { html = await open(alt, c.k); } catch (e) { html = null; alt = null; } }
+    if (html) { zeigen(html, c); nachsehen(alt, c); return; }
+    var neu;
+    try { neu = await ausNetz(); } catch (e) { throw new Error('Offline und noch nichts gespeichert'); }
+    zeigen(await open(neu, c.k), c);
   }
 
   var c = cfg();
