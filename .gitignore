@@ -1,0 +1,11 @@
+# Nur diese Dateien dürfen ins öffentliche Repo (Positivliste, 18.12.2026)
+*
+!.gitignore
+!.nojekyll
+!README.md
+!app.enc
+!index.html
+!sw.js
+!manifest.webmanifest
+!robots.txt
+!jos-*.png
